@@ -1,0 +1,9 @@
+{
+  "appId": "com.vojtshop.wx",
+  "appName": "VojtWX",
+  "webDir": "www",
+  "backgroundColor": "#05070f",
+  "server": {
+    "androidScheme": "https"
+  }
+}
