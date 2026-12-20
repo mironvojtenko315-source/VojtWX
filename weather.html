@@ -1,0 +1,1622 @@
+```html
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#070811" />
+  <title>VojtWX — Погода</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-stage: #070811;
+      --bg-top: #0d0e1a;
+      --bg-mid: #121426;
+      --bg-bot: #17182b;
+      --card: rgba(30, 32, 53, 0.74);
+      --card-border: rgba(255, 255, 255, 0.09);
+      --fg: #f3f4ff;
+      --muted: #9ca3c9;
+      --nav-bg: rgba(24, 26, 44, 0.84);
+      color-scheme: dark;
+    }
+    body[data-theme="light"] {
+      --bg-stage: #e6ecf5;
+      --bg-top: #dbe6f6;
+      --bg-mid: #e8effa;
+      --bg-bot: #f4f7fc;
+      --card: rgba(255, 255, 255, 0.84);
+      --card-border: rgba(15, 23, 42, 0.1);
+      --fg: #0f172a;
+      --muted: #475569;
+      --nav-bg: rgba(255, 255, 255, 0.9);
+      color-scheme: light;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background: var(--bg-stage);
+      color: var(--fg);
+      min-height: 100vh;
+    }
+    .phone-stage {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 18px 12px;
+      background:
+        radial-gradient(circle at 20% 20%, rgba(139, 92, 246, 0.14), transparent 42%),
+        radial-gradient(circle at 80% 80%, rgba(56, 189, 248, 0.10), transparent 42%),
+        var(--bg-stage);
+    }
+    .phone-frame {
+      position: relative;
+      width: 100%;
+      max-width: 420px;
+      height: 860px;
+      max-height: calc(100vh - 36px);
+      background: linear-gradient(180deg, var(--bg-top) 0%, var(--bg-mid) 45%, var(--bg-bot) 100%);
+      border-radius: 42px;
+      border: 8px solid rgba(148, 163, 184, 0.22);
+      box-shadow: 0 30px 90px rgba(0, 0, 0, 0.65);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    @media (max-width: 640px) {
+      .phone-stage { padding: 0; }
+      .phone-frame {
+        max-width: 100%;
+        height: 100vh;
+        height: 100dvh;
+        max-height: none;
+        border-radius: 0;
+        border: 0;
+        box-shadow: none;
+      }
+    }
+    .sky-canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 0;
+    }
+    .scroll-area {
+      position: relative;
+      z-index: 5;
+      flex: 1;
+      overflow-y: auto;
+      overflow-x: hidden;
+      -webkit-overflow-scrolling: touch;
+      padding-bottom: 108px;
+    }
+    .scroll-area::-webkit-scrollbar { width: 0; height: 0; }
+    .wx-card {
+      background: var(--card);
+      border: 1px solid var(--card-border);
+      border-radius: 22px;
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      box-shadow: 0 8px 28px rgba(0, 0, 0, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    }
+    .muted { color: var(--muted); }
+    .aqi-track {
+      height: 8px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #34d399 0%, #22d3ee 32%, #60a5fa 58%, #a855f7 100%);
+      position: relative;
+    }
+    .aqi-knob {
+      position: absolute;
+      top: 50%;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #6ee7b7;
+      border: 2.5px solid #0f172a;
+      transform: translate(-50%, -50%);
+      box-shadow: 0 0 12px rgba(52, 211, 153, 0.85);
+      transition: left 0.4s ease;
+    }
+    .hourly-scroll {
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      padding-bottom: 4px;
+      scrollbar-width: none;
+    }
+    .hourly-scroll::-webkit-scrollbar { display: none; }
+    .bottom-nav {
+      position: absolute;
+      left: 14px;
+      right: 14px;
+      bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+      background: var(--nav-bg);
+      border: 1px solid var(--card-border);
+      backdrop-filter: blur(18px) saturate(160%);
+      -webkit-backdrop-filter: blur(18px) saturate(160%);
+      border-radius: 999px;
+      padding: 6px;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      box-shadow: 0 12px 34px rgba(0, 0, 0, 0.45);
+      z-index: 30;
+    }
+    .nav-btn {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      padding: 8px 4px;
+      border-radius: 999px;
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 500;
+      transition: all 0.2s ease;
+    }
+    .nav-btn.active {
+      background: linear-gradient(135deg, rgba(139, 92, 246, 0.28), rgba(59, 130, 246, 0.22));
+      color: #c4b5fd;
+    }
+    body[data-theme="light"] .nav-btn.active { color: #5b21b6; }
+    .spin { animation: spin 0.7s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .toast {
+      position: absolute;
+      left: 50%;
+      bottom: 92px;
+      transform: translateX(-50%);
+      background: var(--nav-bg);
+      border: 1px solid rgba(139, 92, 246, 0.4);
+      color: var(--fg);
+      padding: 8px 16px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 500;
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
+      z-index: 50;
+      white-space: nowrap;
+      max-width: 92%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s ease;
+    }
+    .toast.show { opacity: 1; }
+  </style>
+</head>
+<body data-theme="dark">
+  <div class="phone-stage">
+    <div class="phone-frame" id="phone">
+      <canvas id="skyCanvas" class="sky-canvas" aria-hidden="true"></canvas>
+
+      <div class="scroll-area" id="scrollArea">
+        <!-- Шапка -->
+        <header class="px-4 pt-4 pb-2 flex items-start justify-between gap-2">
+          <button type="button" data-action="tab" data-tab="cities" class="text-left min-w-0 group">
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <svg class="w-4 h-4 text-violet-400 shrink-0" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M12 2a7 7 0 0 0-7 7c0 5.25 7 13 7 13s7-7.75 7-13a7 7 0 0 0-7-7zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z"/>
+              </svg>
+              <span id="hdr-location" class="text-[17px] font-bold tracking-tight truncate">Москва · Нагатинский Затон</span>
+              <span id="hdr-source" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-violet-500/25 text-violet-200 border border-violet-400/30">GPS</span>
+            </div>
+            <p id="hdr-subtitle" class="text-[11px] muted mt-1 truncate">Готово к обновлению</p>
+          </button>
+
+          <div class="flex items-center gap-1 shrink-0 pt-0.5">
+            <button type="button" data-action="fav" title="В избранное" class="w-8 h-8 rounded-full flex items-center justify-center hover:bg-white/10 active:scale-95 transition">
+              <svg id="fav-icon" class="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
+                <path d="M12 3.2l2.6 5.6 6.1.7-4.5 4.2 1.2 6-5.4-3-5.4 3 1.2-6L3.3 9.5l6.1-.7z"/>
+              </svg>
+            </button>
+            <button type="button" data-action="open-search" title="Поиск стран, городов и районов" class="w-8 h-8 rounded-full flex items-center justify-center hover:bg-white/10 active:scale-95 transition">
+              <svg class="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                <circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>
+              </svg>
+            </button>
+            <button type="button" data-action="refresh" title="Обновить" class="w-8 h-8 rounded-full flex items-center justify-center hover:bg-white/10 active:scale-95 transition">
+              <svg id="refresh-icon" class="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 12a9 9 0 1 1-2.64-6.36L21 8"/><path d="M21 3v5h-5"/>
+              </svg>
+            </button>
+          </div>
+        </header>
+
+        <!-- ВКЛАДКА 1: ГЛАВНАЯ -->
+        <main id="tab-home" class="px-4 space-y-3.5">
+          <div id="status-banner" class="wx-card px-3.5 py-2.5 text-[12px] flex items-center justify-between gap-2 hidden">
+            <span id="status-text" class="muted"></span>
+            <button type="button" data-action="retry-loc" class="text-violet-300 font-semibold shrink-0">Повторить</button>
+          </div>
+
+          <section class="pt-3 pb-2 text-center">
+            <div class="flex items-start justify-center leading-none">
+              <span id="hero-temp" class="text-[76px] font-bold tracking-[-0.04em] drop-shadow-[0_6px_24px_rgba(0,0,0,0.4)]">--°</span>
+              <span id="hero-unit" class="text-[28px] font-semibold muted mt-3 ml-1">C</span>
+            </div>
+            <div class="flex items-center justify-center gap-2 mt-1.5 flex-wrap">
+              <span id="hero-icon"></span>
+              <p id="hero-cond" class="text-[16px] font-semibold">Загрузка…</p>
+              <span id="hero-wmo" class="px-1.5 py-0.5 rounded-md text-[10px] font-mono muted bg-white/5 border border-white/10">WMO —</span>
+              <span id="hero-cloud" class="px-1.5 py-0.5 rounded-md text-[10px] font-mono muted bg-white/5 border border-white/10">Облака —%</span>
+            </div>
+            <p id="hero-sub" class="text-[12px] muted mt-1">Ощущается как: Нет данных</p>
+            <p id="hero-diag" class="text-[10.5px] muted mt-0.5">Ключ: — · День/Ночь: —</p>
+          </section>
+
+          <!-- Карточка AQI -->
+          <section class="wx-card p-4">
+            <div class="flex items-center justify-between gap-4">
+              <div class="min-w-0">
+                <h2 class="text-[13px] font-medium muted">Качество воздуха (European AQI)</h2>
+                <div class="text-[20px] font-bold mt-0.5 leading-snug">
+                  <span id="aqi-val">Нет данных</span>
+                  <span id="aqi-label" class="text-emerald-300 text-[15px] ml-1"></span>
+                </div>
+                <p id="aqi-detail" class="text-[10.5px] muted mt-1.5 tracking-tight">PM2.5: — · PM10: — · NO₂: — · O₃: —</p>
+              </div>
+              <div class="w-[104px] shrink-0">
+                <div class="aqi-track">
+                  <div class="aqi-knob" id="aqi-knob" style="left: 0%;"></div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- Почасовой прогноз -->
+          <section class="wx-card p-4">
+            <h2 class="text-[14px] font-semibold mb-3">Почасовой прогноз</h2>
+            <div class="hourly-scroll" id="hourly-list"></div>
+          </section>
+
+          <!-- Сетка метрик 2x2 -->
+          <section class="grid grid-cols-2 gap-3">
+            <div class="wx-card p-3.5">
+              <div class="flex items-center gap-1.5 text-[12px] font-medium muted">
+                <svg class="w-4 h-4 text-sky-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 8h10a2.5 2.5 0 1 0-2.5-2.5M3 12h15a3 3 0 1 1-3 3M3 16h7"/></svg>
+                <span>Ветер</span>
+              </div>
+              <div class="flex items-center gap-2.5 mt-2.5">
+                <div class="relative w-10 h-10 rounded-full border border-white/15 bg-white/5 flex items-center justify-center shrink-0">
+                  <svg id="compass-arrow" class="w-5 h-5 transition-transform duration-300" viewBox="0 0 24 24">
+                    <polygon points="12 3 15.5 12 12 10.5 8.5 12" fill="#a78bfa"/>
+                    <polygon points="12 21 15.5 12 12 13.5 8.5 12" fill="#64748b"/>
+                  </svg>
+                </div>
+                <div class="min-w-0">
+                  <div id="m-wind" class="text-[14.5px] font-bold leading-tight">Нет данных</div>
+                  <div id="m-wind-dir" class="text-[10.5px] muted mt-0.5 truncate">—</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="wx-card p-3.5">
+              <div class="flex items-center gap-1.5 text-[12px] font-medium muted">
+                <svg class="w-4 h-4 text-violet-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 17a7.5 7.5 0 1 1 14 0"/><path d="M12 13l3.5-4"/></svg>
+                <span>Давление</span>
+              </div>
+              <div class="mt-2.5">
+                <div id="m-press" class="text-[15px] font-bold leading-tight">Нет данных</div>
+                <div id="m-press-sub" class="text-[10.5px] muted mt-1">—</div>
+              </div>
+            </div>
+
+            <div class="wx-card p-3.5">
+              <div class="flex items-center gap-1.5 text-[12px] font-medium muted">
+                <svg class="w-4 h-4 text-amber-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>
+                <span>УФ-индекс</span>
+              </div>
+              <div class="flex items-baseline justify-between mt-2.5 gap-1">
+                <div id="m-uv" class="text-[15px] font-bold">Нет данных</div>
+                <span id="m-uv-max" class="text-[10.5px] muted"></span>
+              </div>
+            </div>
+
+            <div class="wx-card p-3.5">
+              <div class="flex items-center gap-1.5 text-[12px] font-medium muted">
+                <svg class="w-4 h-4 text-indigo-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6z"/><circle cx="12" cy="12" r="2.5"/></svg>
+                <span>Видимость</span>
+              </div>
+              <div class="mt-2.5">
+                <div id="m-vis" class="text-[15px] font-bold leading-tight">Нет данных</div>
+              </div>
+            </div>
+          </section>
+
+          <!-- Прогноз на 7 дней -->
+          <section class="wx-card p-4">
+            <div class="flex items-center justify-between mb-2">
+              <h2 class="text-[14px] font-semibold">Прогноз на 7 дней</h2>
+              <button type="button" data-action="tab" data-tab="forecast" class="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-white/10 hover:bg-white/15 border border-white/10 transition flex items-center gap-1">
+                График
+                <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
+              </button>
+            </div>
+            <div class="divide-y divide-white/[0.06]" id="daily-list"></div>
+          </section>
+        </main>
+
+        <!-- ВКЛАДКА 2: ПРОГНОЗ -->
+        <main id="tab-forecast" class="px-4 space-y-3.5 hidden">
+          <section class="wx-card p-4">
+            <h2 class="text-[16px] font-bold">Температура и осадки (24 ч)</h2>
+            <p class="text-[12px] muted mt-0.5 mb-3">Линия температуры и столбики вероятности осадков</p>
+            <div id="chart-hours"></div>
+          </section>
+          <section class="wx-card p-4">
+            <h2 class="text-[16px] font-bold">Диапазон температур (7 дней)</h2>
+            <p class="text-[12px] muted mt-0.5 mb-3">Максимум и минимум по дням</p>
+            <div id="chart-days"></div>
+          </section>
+          <section class="wx-card p-4 space-y-2 text-[13px]">
+            <h2 class="text-[15px] font-bold">Солнце и координаты</h2>
+            <div id="astro-content" class="muted">Нет данных</div>
+          </section>
+        </main>
+
+        <!-- ВКЛАДКА 3: ГОРОДА -->
+        <main id="tab-cities" class="px-4 space-y-3.5 hidden">
+          <div class="wx-card px-3.5 py-2.5 flex items-center gap-2.5">
+            <svg class="w-4 h-4 muted shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+            <input id="city-search" type="search" placeholder="Страна, город или район (напр. Нагатинский Затон)…" autocomplete="off" class="bg-transparent w-full text-[13.5px] focus:outline-none">
+            <button type="button" data-action="clear-search" id="btn-clear-search" title="Очистить" class="text-[11px] muted hover:text-white hidden shrink-0">✕</button>
+            <button type="button" data-action="run-search" class="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-violet-500/25 text-violet-200 border border-violet-400/30 shrink-0">Найти</button>
+          </div>
+
+          <button type="button" data-action="gps" class="wx-card w-full p-3.5 flex items-center gap-2.5 text-[13.5px] font-semibold hover:border-violet-400/50 transition">
+            <svg class="w-4 h-4 text-violet-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
+            Моё местоположение (GPS / IP)
+          </button>
+
+          <div id="search-results-wrap" class="hidden space-y-2">
+            <div class="flex items-center justify-between px-1">
+              <span class="text-[11px] uppercase tracking-wider muted">Результаты поиска</span>
+              <span id="search-status" class="text-[10.5px] muted"></span>
+            </div>
+            <div id="search-results" class="space-y-2 max-h-[280px] overflow-y-auto"></div>
+          </div>
+
+          <div id="favs-wrap" class="hidden space-y-2">
+            <div class="text-[11px] uppercase tracking-wider muted px-1">Избранные локации</div>
+            <div id="favs-list" class="space-y-2"></div>
+          </div>
+
+          <div class="space-y-2">
+            <div class="text-[11px] uppercase tracking-wider muted px-1">Районы мира и Москвы</div>
+            <div id="districts-list" class="wx-card divide-y divide-white/[0.06] max-h-[220px] overflow-y-auto"></div>
+          </div>
+
+          <div class="space-y-2">
+            <div class="text-[11px] uppercase tracking-wider muted px-1" id="countries-title">Страны мира</div>
+            <div id="countries-list" class="wx-card divide-y divide-white/[0.06] max-h-[320px] overflow-y-auto"></div>
+          </div>
+        </main>
+
+        <!-- ВКЛАДКА 4: НАСТРОЙКИ -->
+        <main id="tab-settings" class="px-4 space-y-3.5 hidden">
+          <section class="wx-card divide-y divide-white/[0.08]">
+            <div class="p-4 flex items-center justify-between gap-2">
+              <div><div class="text-[14px] font-semibold">Строгий фильтр осадков</div><div class="text-[11px] muted">Снег только при реальных осадках</div></div>
+              <button type="button" data-action="toggle-strict" id="btn-strict-precip" class="px-3.5 py-1.5 rounded-full text-[12px] font-semibold transition bg-emerald-500/25 text-emerald-200 border border-emerald-400/40">ВКЛ</button>
+            </div>
+            <div class="p-4 flex items-center justify-between gap-2">
+              <div><div class="text-[14px] font-semibold">Ветер</div><div class="text-[11px] muted">м/с, км/ч, миль/ч</div></div>
+              <div class="flex bg-white/10 p-0.5 rounded-full">
+                <button type="button" data-action="set" data-k="wind" data-v="ms" class="px-3 py-1 rounded-full text-[12px] font-semibold">м/с</button>
+                <button type="button" data-action="set" data-k="wind" data-v="kmh" class="px-3 py-1 rounded-full text-[12px] font-semibold">км/ч</button>
+                <button type="button" data-action="set" data-k="wind" data-v="mph" class="px-3 py-1 rounded-full text-[12px] font-semibold">миль/ч</button>
+              </div>
+            </div>
+            <div class="p-4 flex items-center justify-between gap-2">
+              <div><div class="text-[14px] font-semibold">Давление</div><div class="text-[11px] muted">мм рт. ст. или гПа</div></div>
+              <div class="flex bg-white/10 p-0.5 rounded-full">
+                <button type="button" data-action="set" data-k="press" data-v="mm" class="px-3 py-1 rounded-full text-[12px] font-semibold">мм</button>
+                <button type="button" data-action="set" data-k="press" data-v="hpa" class="px-3 py-1 rounded-full text-[12px] font-semibold">гПа</button>
+              </div>
+            </div>
+            <div class="p-4 flex items-center justify-between gap-2">
+              <div><div class="text-[14px] font-semibold">Формат времени</div><div class="text-[11px] muted">24ч или 12ч</div></div>
+              <div class="flex bg-white/10 p-0.5 rounded-full">
+                <button type="button" data-action="set" data-k="clock" data-v="24" class="px-3 py-1 rounded-full text-[12px] font-semibold">24ч</button>
+                <button type="button" data-action="set" data-k="clock" data-v="12" class="px-3 py-1 rounded-full text-[12px] font-semibold">12ч</button>
+              </div>
+            </div>
+            <div class="p-4 flex items-center justify-between gap-2">
+              <div><div class="text-[14px] font-semibold">Тема</div><div class="text-[11px] muted">Тёмная или светлая</div></div>
+              <div class="flex bg-white/10 p-0.5 rounded-full">
+                <button type="button" data-action="set" data-k="theme" data-v="dark" class="px-3 py-1 rounded-full text-[12px] font-semibold">Тёмная</button>
+                <button type="button" data-action="set" data-k="theme" data-v="light" class="px-3 py-1 rounded-full text-[12px] font-semibold">Светлая</button>
+              </div>
+            </div>
+          </section>
+
+          <section class="wx-card p-4 flex items-center justify-between gap-3">
+            <div>
+              <div class="text-[14px] font-semibold">Кэш и настройки</div>
+              <div id="cache-info" class="text-[11px] muted">Локальный кэш активен</div>
+            </div>
+            <button type="button" data-action="reset-cache" class="px-3.5 py-2 rounded-full text-[12px] font-semibold bg-rose-500/20 text-rose-200 border border-rose-400/30 hover:bg-rose-500/30 transition">
+              Сбросить
+            </button>
+          </section>
+        </main>
+      </div>
+
+      <div class="toast" id="toast"></div>
+
+      <nav class="bottom-nav" aria-label="Навигация">
+        <button type="button" class="nav-btn active" data-action="tab" data-tab="home">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="currentColor"><path d="M12 3l9 8h-3v9h-4v-6h-4v6H6v-9H3l9-8z"/></svg>
+          <span>Главная</span>
+        </button>
+        <button type="button" class="nav-btn" data-action="tab" data-tab="forecast">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8"/><path d="M14 7h7v7"/></svg>
+          <span>Прогноз</span>
+        </button>
+        <button type="button" class="nav-btn" data-action="tab" data-tab="cities">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a13 13 0 0 1 0 18M12 3a13 13 0 0 0 0 18"/></svg>
+          <span>Города</span>
+        </button>
+        <button type="button" class="nav-btn" data-action="tab" data-tab="settings">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82V9c.26.604.852.997 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          <span>Настройки</span>
+        </button>
+      </nav>
+    </div>
+  </div>
+
+  <script>
+  (function () {
+    'use strict';
+
+    const STORAGE_KEYS = {
+      settings: 'vojtwx.settings.v4',
+      favs: 'vojtwx.favs.v4',
+      loc: 'vojtwx.loc.v4',
+      cachePrefix: 'vojtwx.cache.v4.'
+    };
+
+    const DEFAULT_SETTINGS = {
+      temp: 'c',
+      wind: 'ms',
+      press: 'mm',
+      clock: '24',
+      theme: 'dark',
+      strictPrecip: true
+    };
+
+    // Резервные координаты: Москва · Нагатинский Затон
+    const DEFAULT_LOC = {
+      name: 'Москва',
+      district: 'Нагатинский Затон',
+      country: 'Россия',
+      code: 'RU',
+      lat: 55.69,
+      lon: 37.67,
+      source: 'По умолчанию'
+    };
+
+    const CURATED_DISTRICTS = [
+      { name: 'Москва', district: 'Нагатинский Затон', country: 'Россия', code: 'RU', lat: 55.69, lon: 37.67 },
+      { name: 'Москва', district: 'Тверской', country: 'Россия', code: 'RU', lat: 55.764, lon: 37.606 },
+      { name: 'Москва', district: 'Хамовники', country: 'Россия', code: 'RU', lat: 55.728, lon: 37.576 },
+      { name: 'Москва', district: 'Пресненский', country: 'Россия', code: 'RU', lat: 55.761, lon: 37.554 },
+      { name: 'Москва', district: 'Даниловский', country: 'Россия', code: 'RU', lat: 55.709, lon: 37.634 },
+      { name: 'Москва', district: 'Люблино', country: 'Россия', code: 'RU', lat: 55.676, lon: 37.762 },
+      { name: 'Санкт-Петербург', district: 'Центральный', country: 'Россия', code: 'RU', lat: 59.934, lon: 30.361 },
+      { name: 'Таллин', district: 'Кесклинн', country: 'Эстония', code: 'EE', lat: 59.433, lon: 24.756 },
+      { name: 'Лондон', district: 'Вестминстер', country: 'Великобритания', code: 'GB', lat: 51.497, lon: -0.135 },
+      { name: 'Нью-Йорк', district: 'Манхэттен', country: 'США', code: 'US', lat: 40.783, lon: -73.971 },
+      { name: 'Токио', district: 'Сибуя', country: 'Япония', code: 'JP', lat: 35.659, lon: 139.700 },
+      { name: 'Берлин', district: 'Митте', country: 'Германия', code: 'DE', lat: 52.520, lon: 13.405 }
+    ];
+
+    const RAW_COUNTRIES = [
+      'RU|Россия|Москва|55.756|37.617', 'EE|Эстония|Таллин|59.437|24.754', 'DE|Германия|Берлин|52.520|13.405',
+      'FR|Франция|Париж|48.857|2.352', 'GB|Великобритания|Лондон|51.507|-0.128', 'US|США|Вашингтон|38.907|-77.037',
+      'JP|Япония|Токио|35.676|139.650', 'CN|Китай|Пекин|39.904|116.407', 'FI|Финляндия|Хельсинки|60.170|24.938',
+      'SE|Швеция|Стокгольм|59.329|18.069', 'NO|Норвегия|Осло|59.914|10.752', 'PL|Польша|Варшава|52.230|21.012',
+      'BY|Беларусь|Минск|53.905|27.561', 'KZ|Казахстан|Астана|51.169|71.449', 'TR|Турция|Анкара|39.933|32.860',
+      'IT|Италия|Рим|41.903|12.496', 'ES|Испания|Мадрид|40.417|-3.704', 'CA|Канада|Оттава|45.422|-75.697',
+      'BR|Бразилия|Бразилиа|-15.794|-47.882', 'AU|Австралия|Канберра|-35.281|149.131', 'IN|Индия|Нью-Дели|28.614|77.209'
+    ];
+
+    const COUNTRIES = RAW_COUNTRIES.map(line => {
+      const [code, name, cap, lat, lon] = line.split('|');
+      return { code, name, cap, lat: +lat, lon: +lon };
+    });
+
+    const SNOW_CODES = new Set([71, 72, 73, 75, 77, 85, 86]);
+    const WMO_TEXT = {
+      0: 'Ясно', 1: 'Преимущественно ясно', 2: 'Переменная облачность', 3: 'Пасмурно',
+      45: 'Туман', 48: 'Изморозь', 51: 'Слабая морось', 53: 'Морось', 55: 'Сильная морось',
+      56: 'Ледяная морось', 57: 'Сильная ледяная морось', 61: 'Слабый дождь', 63: 'Дождь',
+      65: 'Сильный дождь', 66: 'Ледяной дождь', 67: 'Сильный ледяной дождь',
+      71: 'Слабый снег', 72: 'Снег', 73: 'Снегопад', 75: 'Сильный снег', 77: 'Снежная крупа',
+      80: 'Слабый ливень', 81: 'Ливень', 82: 'Сильный ливень', 85: 'Снеговой заряд', 86: 'Сильный снеговой заряд',
+      95: 'Гроза', 96: 'Гроза с градом', 99: 'Сильная гроза с градом'
+    };
+
+    function readJson(key, fallback) {
+      try {
+        const raw = localStorage.getItem(key);
+        return raw ? JSON.parse(raw) : fallback;
+      } catch (_) { return fallback; }
+    }
+    function writeJson(key, val) {
+      try { localStorage.setItem(key, JSON.stringify(val)); } catch (_) {}
+    }
+
+    let settings = Object.assign({}, DEFAULT_SETTINGS, readJson(STORAGE_KEYS.settings, {}));
+    let favs = readJson(STORAGE_KEYS.favs, []);
+    let loc = Object.assign({}, DEFAULT_LOC, readJson(STORAGE_KEYS.loc, {}));
+    let wxData = null;
+    let aqData = null;
+    let isOfflineCache = false;
+    let lastUpdatedAt = null;
+    let searchResults = [];
+    let searchTimer = 0;
+    let searchAbort = null;
+    let refreshSeq = 0;
+    let toastTimer = 0;
+
+    function coordKey(lat, lon) {
+      return `${Number(lat).toFixed(2)}_${Number(lon).toFixed(2)}`;
+    }
+    function isNum(v) { return typeof v === 'number' && Number.isFinite(v); }
+    function inRange(v, min, max) { return isNum(v) && v >= min && v <= max; }
+    function fmtSigned(n) { const r = Math.round(n); return (r < 0 ? '−' + Math.abs(r) : String(r)) + '°'; }
+    function convTemp(c) { return settings.temp === 'f' ? c * 9 / 5 + 32 : c; }
+    function fmtWind(ms) {
+      if (!inRange(ms, 0, 120)) return 'Нет данных';
+      if (settings.wind === 'kmh') return (ms * 3.6).toFixed(1) + ' км/ч';
+      if (settings.wind === 'mph') return (ms * 2.23694).toFixed(1) + ' миль/ч';
+      return ms.toFixed(1) + ' м/с';
+    }
+    function fmtPress(hpa) {
+      if (!inRange(hpa, 700, 1150)) return 'Нет данных';
+      if (settings.press === 'hpa') return Math.round(hpa) + ' гПа';
+      return Math.round(hpa * 0.750062) + ' мм рт. ст.';
+    }
+    function windDirRu(deg) {
+      if (!inRange(deg, 0, 360)) return '—';
+      const dirs = ['С', 'СВ', 'В', 'ЮВ', 'Ю', 'ЮЗ', 'З', 'СЗ'];
+      return dirs[Math.round(deg / 45) % 8];
+    }
+    function formatClock(iso) {
+      if (!iso || typeof iso !== 'string') return '—';
+      const part = iso.slice(11, 16);
+      const [hh, mm] = part.split(':').map(Number);
+      if (!Number.isFinite(hh) || !Number.isFinite(mm)) return part;
+      if (settings.clock === '12') {
+        const suffix = hh >= 12 ? 'PM' : 'AM';
+        const h12 = hh % 12 || 12;
+        return `${h12}:${String(mm).padStart(2, '0')} ${suffix}`;
+      }
+      return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+    }
+    function flagEmoji(code) {
+      if (!code || code.length !== 2) return '🌍';
+      try {
+        return String.fromCodePoint(...code.toUpperCase().split('').map(c => 127397 + c.charCodeAt(0)));
+      } catch (_) { return '🌍'; }
+    }
+    function escapeHtml(s) {
+      return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      if (!el) return;
+      el.textContent = msg;
+      el.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+    }
+
+    function setBanner(msg) {
+      const wrap = document.getElementById('status-banner');
+      const txt = document.getElementById('status-text');
+      if (wrap && txt) { txt.textContent = msg; wrap.classList.remove('hidden'); }
+    }
+
+    function hideBanner() {
+      const wrap = document.getElementById('status-banner');
+      if (wrap) wrap.classList.add('hidden');
+    }
+
+    async function fetchJsonSafe(url, timeoutMs = 6000, retries = 1, externalSignal = null) {
+      for (let attempt = 0; attempt <= retries; attempt++) {
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+        const onAbort = () => ctrl.abort();
+        if (externalSignal) {
+          if (externalSignal.aborted) { clearTimeout(timer); throw new DOMException('Aborted', 'AbortError'); }
+          externalSignal.addEventListener('abort', onAbort, { once: true });
+        }
+        try {
+          const res = await fetch(url, { signal: ctrl.signal, headers: { Accept: 'application/json' } });
+          clearTimeout(timer);
+          if (externalSignal) externalSignal.removeEventListener('abort', onAbort);
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          return await res.json();
+        } catch (err) {
+          clearTimeout(timer);
+          if (externalSignal) externalSignal.removeEventListener('abort', onAbort);
+          if (externalSignal && externalSignal.aborted) throw err;
+          if (attempt === retries) throw err;
+          await new Promise(r => setTimeout(r, 350));
+        }
+      }
+    }
+
+    function hasRealPrecip(precip, snowfall, pop, rain = 0) {
+      const p = isNum(precip) ? precip : 0;
+      const r = isNum(rain) ? rain : 0;
+      const s = isNum(snowfall) ? snowfall : 0;
+      const prob = isNum(pop) ? pop : 0;
+      return (p > 0 || r > 0 || s > 0) || prob >= 40;
+    }
+
+    function wxCategory(code, precip = 0, snowfall = 0, pop = 0, cloudCover = 0, rain = 0) {
+      if (!isNum(code)) return 'clear';
+      const strict = settings.strictPrecip !== false;
+      const active = hasRealPrecip(precip, snowfall, pop, rain);
+      const cc = isNum(cloudCover) ? Math.max(0, Math.min(100, cloudCover)) : 0;
+
+      if (SNOW_CODES.has(code)) {
+        if (strict && !active) return cc >= 65 ? 'cloud' : (cc >= 25 ? 'partly' : 'clear');
+        return 'snow';
+      }
+      if (code === 0 || (code === 1 && cc <= 15)) return 'clear';
+      if (code === 1 || code === 2) return cc >= 70 ? 'cloud' : 'partly';
+      if (code === 3) return cc <= 15 ? 'clear' : 'cloud';
+      if (code === 45 || code === 48) return 'fog';
+      if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82)) {
+        return (!strict || active) ? 'rain' : (cc >= 65 ? 'cloud' : (cc >= 25 ? 'partly' : 'clear'));
+      }
+      if (code >= 95) return (!strict || active) ? 'storm' : (cc >= 50 ? 'cloud' : 'partly');
+      return cc >= 65 ? 'cloud' : (cc >= 25 ? 'partly' : 'clear');
+    }
+
+    function wxSvg(code, isDay = true, size = 24, precip = 0, snowfall = 0, pop = 0, cloudCover = 0, rain = 0) {
+      const cat = wxCategory(code, precip, snowfall, pop, cloudCover, rain);
+      if (cat === 'clear') {
+        return isDay
+          ? `<svg width="${size}" height="${size}" viewBox="0 0 28 28"><circle cx="14" cy="14" r="6.5" fill="#fbbf24"/><circle cx="14" cy="14" r="10" fill="#fbbf24" opacity="0.22"/></svg>`
+          : `<svg width="${size}" height="${size}" viewBox="0 0 28 28"><path d="M18 5a9 9 0 1 0 5 16.5A8 8 0 0 1 18 5z" fill="#e2e8f0"/></svg>`;
+      }
+      if (cat === 'partly') {
+        return `<svg width="${size}" height="${size}" viewBox="0 0 28 28"><circle cx="11" cy="11" r="4.5" fill="#fbbf24"/><path d="M10 20h10.5a3.8 3.8 0 0 0 .4-7.58A5 5 0 0 0 11.4 11.5a3.6 3.6 0 0 0-1.4 8.5z" fill="#e2e8f0"/></svg>`;
+      }
+      if (cat === 'snow') {
+        return `<svg width="${size}" height="${size}" viewBox="0 0 28 28"><path d="M8 17h12a4.5 4.5 0 0 0 .5-8.97A6 6 0 0 0 9 7.2a4.2 4.2 0 0 0-1 9.8z" fill="#cbd5e1"/><circle cx="10" cy="21.5" r="1.4" fill="#7dd3fc"/><circle cx="14" cy="23.5" r="1.4" fill="#bae6fd"/><circle cx="18" cy="21.5" r="1.4" fill="#7dd3fc"/></svg>`;
+      }
+      if (cat === 'rain') {
+        return `<svg width="${size}" height="${size}" viewBox="0 0 28 28"><path d="M8 16h12a4.5 4.5 0 0 0 .5-8.97A6 6 0 0 0 9 6.2a4.2 4.2 0 0 0-1 9.8z" fill="#94a3b8"/><path d="M10 19l-1.5 4M14.5 19l-1.5 4M19 19l-1.5 4" stroke="#38bdf8" stroke-width="2" stroke-linecap="round"/></svg>`;
+      }
+      if (cat === 'storm') {
+        return `<svg width="${size}" height="${size}" viewBox="0 0 28 28"><path d="M8 15h12a4.5 4.5 0 0 0 .5-8.97A6 6 0 0 0 9 5.2a4.2 4.2 0 0 0-1 9.8z" fill="#64748b"/><polygon points="15,15 11,21 14,21 13,26 18,19.5 15,19.5" fill="#fbbf24"/></svg>`;
+      }
+      if (cat === 'fog') {
+        return `<svg width="${size}" height="${size}" viewBox="0 0 28 28"><path d="M6 12h16M4 16h20M7 20h14" stroke="#cbd5e1" stroke-width="2.2" stroke-linecap="round"/></svg>`;
+      }
+      return `<svg width="${size}" height="${size}" viewBox="0 0 28 28"><path d="M7.5 19h13a4.6 4.6 0 0 0 .4-9.18 6.2 6.2 0 0 0-11.8-.9A4.4 4.4 0 0 0 7.5 19z" fill="#cbd5e1"/></svg>`;
+    }
+
+    /* ---------- Объёмный рендерер неба на Canvas (изолирован по координатам) ---------- */
+    const canvas = document.getElementById('skyCanvas');
+    const ctx = canvas.getContext('2d');
+    let cw = 390, ch = 800, rafId = 0;
+    let skyTarget = {
+      sunAlpha: 0, moonAlpha: 0, starsAlpha: 0,
+      cloudCover: 0, snow: 0, rain: 0, fog: 0, storm: 0, isDay: false
+    };
+    let skyCur = {
+      sunAlpha: 0, moonAlpha: 0, starsAlpha: 0,
+      cloudCover: 0, snow: 0, rain: 0, fog: 0, storm: 0
+    };
+    let particles = [];
+    let cloudBanks = [];
+    let activeSkyKey = '';
+
+    function resetSkyTargets(isDay = false, key = '') {
+      skyTarget = {
+        sunAlpha: 0, moonAlpha: 0, starsAlpha: 0,
+        cloudCover: 0, snow: 0, rain: 0, fog: 0, storm: 0, isDay: Boolean(isDay)
+      };
+      skyCur = {
+        sunAlpha: 0, moonAlpha: 0, starsAlpha: 0,
+        cloudCover: 0, snow: 0, rain: 0, fog: 0, storm: 0
+      };
+      particles = [];
+      cloudBanks = [];
+      if (key) activeSkyKey = key;
+    }
+
+    function resizeCanvas() {
+      const frame = document.getElementById('phone');
+      if (!frame) return;
+      const r = frame.getBoundingClientRect();
+      cw = Math.max(1, Math.round(r.width));
+      ch = Math.max(1, Math.round(r.height));
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.round(cw * dpr);
+      canvas.height = Math.round(ch * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    function buildClouds(cover, isDay) {
+      const clamped = Math.max(0, Math.min(100, cover));
+      if (clamped <= 15) return [];
+      const strength = (clamped - 15) / 85;
+      const count = clamped >= 80 ? 8 : clamped >= 55 ? 6 : clamped >= 30 ? 4 : 2;
+      const banks = [];
+      for (let i = 0; i < count; i++) {
+        const layer = i % 3;
+        banks.push({
+          x: (cw / count) * i + Math.random() * 34,
+          y: 42 + layer * 54 + Math.random() * 20,
+          rx: 74 + strength * 76 + Math.random() * 28,
+          ry: 22 + strength * 24 + Math.random() * 12,
+          speed: 0.1 + layer * 0.06 + Math.random() * 0.12,
+          alpha: Math.min(0.6, (0.18 + strength * 0.36) * (isDay ? 0.92 : 1.05))
+        });
+      }
+      return banks;
+    }
+
+    function updateSkyFromWeather(code, isDay, precip, snowfall, pop, cloudCover, isStale, rain = 0, locKey = '') {
+      resetSkyTargets(isDay, locKey || coordKey(loc.lat, loc.lon));
+      if (!isNum(code)) return;
+
+      const cc = isNum(cloudCover) ? Math.max(0, Math.min(100, cloudCover)) : 0;
+      const strict = settings.strictPrecip !== false;
+      const active = hasRealPrecip(precip, snowfall, pop, rain);
+      const isSnow = SNOW_CODES.has(code) && !isStale && (!strict || active);
+      const isRain = !isSnow && ((code >= 51 && code <= 67) || (code >= 80 && code <= 82)) && (!strict || active);
+      const isStorm = !isSnow && code >= 95 && (!strict || active);
+      const isFog = code === 45 || code === 48;
+
+      const isClear = (code === 0 || code === 1) && cc <= 15 && !isFog && !isSnow && !isRain && !isStorm;
+      skyTarget.cloudCover = isClear ? 0 : Math.max(cc, isFog ? 75 : (code === 3 ? 85 : 0));
+      skyTarget.snow = isSnow ? 1 : 0;
+      skyTarget.rain = (isRain || isStorm) ? 1 : 0;
+      skyTarget.storm = isStorm ? 1 : 0;
+      skyTarget.fog = isFog ? 1 : 0;
+
+      const clearForCelestial = !isSnow && !isRain && !isStorm && !isFog && skyTarget.cloudCover < 85;
+      if (isDay) {
+        skyTarget.sunAlpha = clearForCelestial ? Math.max(0.25, 1 - skyTarget.cloudCover / 115) : 0;
+      } else {
+        skyTarget.moonAlpha = clearForCelestial ? Math.max(0.28, 1 - skyTarget.cloudCover / 120) : 0;
+        skyTarget.starsAlpha = (clearForCelestial && skyTarget.cloudCover <= 25)
+          ? Math.max(0.25, (1 - skyTarget.cloudCover / 45) * 0.78)
+          : 0;
+      }
+
+      if (skyTarget.cloudCover > 15) {
+        cloudBanks = buildClouds(skyTarget.cloudCover, isDay);
+      }
+
+      if (isSnow) {
+        const n = (code === 75 || code === 86) ? 68 : 38;
+        for (let i = 0; i < n; i++) {
+          particles.push({ t: 'snow', x: Math.random() * cw, y: Math.random() * ch, v: 0.7 + Math.random() * 1.1, r: 1.5 + Math.random() * 2.2 });
+        }
+      } else if (isRain || isStorm) {
+        const n = isStorm ? 105 : 70;
+        for (let i = 0; i < n; i++) {
+          particles.push({ t: 'rain', x: Math.random() * cw, y: Math.random() * ch, v: 7 + Math.random() * 5.5, r: 1 });
+        }
+      } else if (skyTarget.starsAlpha > 0) {
+        const starCount = skyTarget.cloudCover <= 15 ? 52 : 24;
+        for (let i = 0; i < starCount; i++) {
+          particles.push({ t: 'star', x: Math.random() * cw, y: Math.random() * ch * 0.58, v: 0, r: 0.7 + Math.random() * 1.15 });
+        }
+      }
+    }
+
+    function drawSky() {
+      if (document.hidden) { rafId = 0; return; }
+      ctx.clearRect(0, 0, cw, ch);
+
+      skyCur.sunAlpha += (skyTarget.sunAlpha - skyCur.sunAlpha) * 0.18;
+      skyCur.moonAlpha += (skyTarget.moonAlpha - skyCur.moonAlpha) * 0.18;
+      skyCur.starsAlpha += (skyTarget.starsAlpha - skyCur.starsAlpha) * 0.18;
+      skyCur.cloudCover += (skyTarget.cloudCover - skyCur.cloudCover) * 0.14;
+      skyCur.snow += (skyTarget.snow - skyCur.snow) * 0.14;
+      skyCur.rain += (skyTarget.rain - skyCur.rain) * 0.14;
+      skyCur.fog += (skyTarget.fog - skyCur.fog) * 0.14;
+      skyCur.storm += (skyTarget.storm - skyCur.storm) * 0.14;
+
+      if (skyCur.sunAlpha > 0.02) {
+        const sx = cw * 0.8, sy = 96;
+        const glow = ctx.createRadialGradient(sx, sy, 8, sx, sy, 114);
+        glow.addColorStop(0, `rgba(251, 191, 36, ${(0.45 * skyCur.sunAlpha).toFixed(3)})`);
+        glow.addColorStop(1, 'rgba(251, 191, 36, 0)');
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(sx, sy, 114, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = `rgba(253, 224, 71, ${(0.92 * skyCur.sunAlpha).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(sx, sy, 26, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (skyCur.moonAlpha > 0.02) {
+        const mx = cw * 0.82, my = 92;
+        const glow = ctx.createRadialGradient(mx, my, 6, mx, my, 78);
+        glow.addColorStop(0, `rgba(226, 232, 240, ${(0.25 * skyCur.moonAlpha).toFixed(3)})`);
+        glow.addColorStop(1, 'rgba(226, 232, 240, 0)');
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(mx, my, 78, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = `rgba(241, 245, 249, ${(0.9 * skyCur.moonAlpha).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(mx, my, 18, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      if (skyCur.starsAlpha > 0.02 && particles.length) {
+        ctx.fillStyle = `rgba(255,255,255,${skyCur.starsAlpha.toFixed(3)})`;
+        for (const p of particles) {
+          if (p.t !== 'star') continue;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      if (cloudBanks.length && skyCur.cloudCover > 15) {
+        for (const b of cloudBanks) {
+          const g = ctx.createRadialGradient(b.x, b.y - b.ry * 0.25, b.ry * 0.15, b.x, b.y, b.rx);
+          g.addColorStop(0, `rgba(203, 213, 225, ${b.alpha})`);
+          g.addColorStop(0.55, `rgba(71, 85, 105, ${(b.alpha * 0.78).toFixed(3)})`);
+          g.addColorStop(1, 'rgba(15, 23, 42, 0)');
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.ellipse(b.x, b.y, b.rx, b.ry, 0, 0, Math.PI * 2);
+          ctx.fill();
+          b.x += b.speed;
+          if (b.x - b.rx > cw + 40) b.x = -b.rx - 20;
+        }
+      }
+
+      if (skyCur.fog > 0.03) {
+        const grad = ctx.createLinearGradient(0, ch * 0.35, 0, ch);
+        grad.addColorStop(0, 'rgba(148, 163, 184, 0)');
+        grad.addColorStop(1, `rgba(148, 163, 184, ${(0.14 * skyCur.fog).toFixed(3)})`);
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, cw, ch);
+      }
+
+      if (skyCur.rain > 0.05 && particles.length) {
+        ctx.strokeStyle = `rgba(125,211,252,${(0.32 * skyCur.rain).toFixed(3)})`;
+        ctx.lineWidth = 1.2;
+        for (const p of particles) {
+          if (p.t !== 'rain') continue;
+          ctx.beginPath();
+          ctx.moveTo(p.x, p.y);
+          ctx.lineTo(p.x - 2, p.y + 12);
+          ctx.stroke();
+          p.y += p.v;
+          p.x -= 1.2;
+          if (p.y > ch) { p.y = -14; p.x = Math.random() * cw; }
+        }
+      }
+
+      if (skyCur.snow > 0.05 && particles.length) {
+        ctx.fillStyle = `rgba(224,242,254,${(0.72 * skyCur.snow).toFixed(3)})`;
+        for (const p of particles) {
+          if (p.t !== 'snow') continue;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+          ctx.fill();
+          p.y += p.v;
+          p.x += Math.sin(p.y * 0.02) * 0.4;
+          if (p.y > ch) { p.y = -6; p.x = Math.random() * cw; }
+        }
+      }
+
+      rafId = requestAnimationFrame(drawSky);
+    }
+
+    function startSkyLoop() {
+      if (!rafId && !document.hidden) rafId = requestAnimationFrame(drawSky);
+    }
+
+    /* ---------- Рендеринг интерфейса ---------- */
+    function formatLocationTitle() {
+      if (loc.district && loc.district.toLowerCase() !== loc.name.toLowerCase()) {
+        return `${loc.name} · ${loc.district}`;
+      }
+      return loc.name;
+    }
+
+    function syncFavoriteIcon() {
+      const active = favs.some(f => Math.abs(f.lat - loc.lat) < 0.02 && Math.abs(f.lon - loc.lon) < 0.02);
+      const ic = document.getElementById('fav-icon');
+      if (!ic) return;
+      ic.setAttribute('fill', active ? '#fbbf24' : 'none');
+      ic.setAttribute('stroke', active ? '#fbbf24' : 'currentColor');
+    }
+
+    function findCurrentHourIndex(times, curIso) {
+      if (!Array.isArray(times) || !times.length) return 0;
+      if (typeof curIso === 'string') {
+        const idx = times.findIndex(t => typeof t === 'string' && t.startsWith(curIso.slice(0, 13)));
+        if (idx >= 0) return idx;
+      }
+      return 0;
+    }
+
+    function renderAll() {
+      document.getElementById('hdr-location').textContent = formatLocationTitle();
+      document.getElementById('hdr-source').textContent = loc.source || 'GPS';
+      syncFavoriteIcon();
+
+      const timeLabel = lastUpdatedAt ? formatClock(lastUpdatedAt) : '—';
+      const cacheTag = isOfflineCache ? ' · Кэш' : '';
+      const countryTag = loc.country ? `${loc.country} · ` : '';
+      document.getElementById('hdr-subtitle').textContent = `${countryTag}Обновлено: ${timeLabel}${cacheTag}`;
+
+      const locKey = coordKey(loc.lat, loc.lon);
+      if (!wxData || !wxData.current) {
+        resetSkyTargets(false, locKey);
+        return;
+      }
+
+      const c = wxData.current;
+      const d = wxData.daily || {};
+      const h = wxData.hourly || {};
+      const isDay = c.is_day === 1;
+      const code = isNum(c.weather_code) ? c.weather_code : null;
+      const precip = isNum(c.precipitation) ? c.precipitation : 0;
+      const rain = isNum(c.rain) ? c.rain : 0;
+      const snowfall = isNum(c.snowfall) ? c.snowfall : 0;
+      const cloudCover = isNum(c.cloud_cover) ? c.cloud_cover : 0;
+      const curIdx = findCurrentHourIndex(h.time, c.time);
+      const pop = h.precipitation_probability && isNum(h.precipitation_probability[curIdx]) ? h.precipitation_probability[curIdx] : 0;
+
+      document.getElementById('hero-unit').textContent = settings.temp.toUpperCase();
+      document.getElementById('hero-temp').textContent = inRange(c.temperature_2m, -80, 70) ? fmtSigned(convTemp(c.temperature_2m)) : 'Нет данных';
+      document.getElementById('hero-icon').innerHTML = wxSvg(code, isDay, 32, precip, snowfall, pop, cloudCover, rain);
+
+      let cond = code !== null ? (WMO_TEXT[code] || 'Нет данных') : 'Нет данных';
+      if (SNOW_CODES.has(code) && settings.strictPrecip !== false && !hasRealPrecip(precip, snowfall, pop, rain)) {
+        cond = cloudCover <= 15 ? 'Ясно (осадков нет)' : (cloudCover >= 75 ? 'Пасмурно (осадков нет)' : 'Переменная облачность');
+      }
+      document.getElementById('hero-cond').textContent = cond;
+      document.getElementById('hero-wmo').textContent = code !== null ? `WMO ${code}` : 'WMO —';
+      document.getElementById('hero-cloud').textContent = `Облака ${Math.round(cloudCover)}%`;
+
+      const feels = inRange(c.apparent_temperature, -80, 70) ? fmtSigned(convTemp(c.apparent_temperature)) : 'Нет данных';
+      const hum = inRange(c.relative_humidity_2m, 0, 100) ? Math.round(c.relative_humidity_2m) + '%' : 'Нет данных';
+      document.getElementById('hero-sub').textContent = `Ощущается как: ${feels} · Влажность: ${hum}`;
+      document.getElementById('hero-diag').textContent = `Ключ: ${locKey} · ${isDay ? 'День' : 'Ночь'}`;
+
+      // AQI
+      const aqc = aqData && aqData.current ? aqData.current : null;
+      if (aqc && inRange(aqc.european_aqi, 0, 500)) {
+        const aqi = Math.round(aqc.european_aqi);
+        let label = 'Хорошее', color = 'text-emerald-300';
+        if (aqi > 100) { label = 'Плохое'; color = 'text-rose-400'; }
+        else if (aqi > 60) { label = 'Умеренное'; color = 'text-amber-300'; }
+        else if (aqi > 40) { label = 'Приемлемое'; color = 'text-sky-300'; }
+        document.getElementById('aqi-val').textContent = String(aqi);
+        const lbl = document.getElementById('aqi-label');
+        lbl.textContent = `· ${label}`;
+        lbl.className = `${color} text-[15px] ml-1`;
+        document.getElementById('aqi-knob').style.left = Math.min(96, Math.max(4, (aqi / 120) * 100)) + '%';
+        document.getElementById('aqi-detail').textContent =
+          `PM2.5: ${isNum(aqc.pm2_5) ? aqc.pm2_5.toFixed(1) : '—'} · PM10: ${isNum(aqc.pm10) ? aqc.pm10.toFixed(1) : '—'} · NO₂: ${isNum(aqc.nitrogen_dioxide) ? aqc.nitrogen_dioxide.toFixed(1) : '—'} · O₃: ${isNum(aqc.ozone) ? aqc.ozone.toFixed(1) : '—'}`;
+      } else {
+        document.getElementById('aqi-val').textContent = 'Нет данных';
+        document.getElementById('aqi-label').textContent = '';
+        document.getElementById('aqi-knob').style.left = '0%';
+      }
+
+      // Метрики 2x2
+      document.getElementById('m-wind').textContent = fmtWind(c.wind_speed_10m);
+      document.getElementById('m-wind-dir').textContent = inRange(c.wind_direction_10m, 0, 360)
+        ? `Направление: ${windDirRu(c.wind_direction_10m)} (${Math.round(c.wind_direction_10m)}°)`
+        : 'Направление: Нет данных';
+      const arrow = document.getElementById('compass-arrow');
+      if (inRange(c.wind_direction_10m, 0, 360)) arrow.style.transform = `rotate(${c.wind_direction_10m}deg)`;
+
+      document.getElementById('m-press').textContent = fmtPress(c.pressure_msl);
+      document.getElementById('m-press-sub').textContent = inRange(c.pressure_msl, 700, 1150) ? `${Math.round(c.pressure_msl)} гПа` : 'Нет данных';
+
+      const uvNow = h.uv_index && isNum(h.uv_index[curIdx]) ? h.uv_index[curIdx] : null;
+      const uvMax = d.uv_index_max && isNum(d.uv_index_max[0]) ? d.uv_index_max[0] : null;
+      document.getElementById('m-uv').textContent = uvNow !== null ? `${uvNow.toFixed(1)} · ${uvNow >= 6 ? 'Высокий' : uvNow >= 3 ? 'Средний' : 'Низкий'}` : 'Нет данных';
+      document.getElementById('m-uv-max').textContent = uvMax !== null ? `Макс: ${uvMax.toFixed(1)}` : '';
+
+      const visM = h.visibility && isNum(h.visibility[curIdx]) ? h.visibility[curIdx] : null;
+      document.getElementById('m-vis').textContent = visM !== null ? `${(visM / 1000).toFixed(1)} км` : 'Нет данных';
+
+      // Почасовой прогноз (коррекция иконок сухих часов)
+      const hTimes = h.time || [];
+      const hCards = [];
+      for (let i = curIdx; i < Math.min(hTimes.length, curIdx + 24); i++) {
+        const tVal = h.temperature_2m && isNum(h.temperature_2m[i]) ? fmtSigned(convTemp(h.temperature_2m[i])) : '—';
+        const popNum = h.precipitation_probability && isNum(h.precipitation_probability[i]) ? h.precipitation_probability[i] : 0;
+        const pAmt = h.precipitation && isNum(h.precipitation[i]) ? h.precipitation[i] : 0;
+        const sAmt = h.snowfall && isNum(h.snowfall[i]) ? h.snowfall[i] : 0;
+        const cc = h.cloud_cover && isNum(h.cloud_cover[i]) ? h.cloud_cover[i] : cloudCover;
+        const hCode = h.weather_code ? h.weather_code[i] : 3;
+        hCards.push(`
+          <div class="flex flex-col items-center shrink-0 w-[54px] py-1.5 rounded-2xl hover:bg-white/5 transition">
+            <span class="text-[11px] muted">${escapeHtml(formatClock(hTimes[i]))}</span>
+            <div class="my-1">${wxSvg(hCode, isDay, 24, pAmt, sAmt, popNum, cc)}</div>
+            <span class="text-[13px] font-semibold">${tVal}</span>
+            <span class="text-[10px] text-sky-400 mt-0.5">${Math.round(popNum)}%</span>
+          </div>
+        `);
+      }
+      document.getElementById('hourly-list').innerHTML = hCards.join('') || '<div class="text-[12px] muted">Нет данных</div>';
+
+      // Прогноз на 7 дней
+      const dTimes = d.time || [];
+      const allHi = (d.temperature_2m_max || []).filter(isNum).map(convTemp);
+      const allLo = (d.temperature_2m_min || []).filter(isNum).map(convTemp);
+      const spanMin = allLo.length ? Math.min(...allLo) : -10;
+      const spanMax = allHi.length ? Math.max(...allHi) : 10;
+      const span = Math.max(1, spanMax - spanMin);
+      const dayFmt = new Intl.DateTimeFormat('ru-RU', { weekday: 'short', day: 'numeric', month: 'short' });
+
+      document.getElementById('daily-list').innerHTML = dTimes.map((iso, i) => {
+        const label = i === 0 ? 'Сегодня' : i === 1 ? 'Завтра' : dayFmt.format(new Date(iso + 'T12:00:00'));
+        const hi = d.temperature_2m_max && isNum(d.temperature_2m_max[i]) ? convTemp(d.temperature_2m_max[i]) : null;
+        const lo = d.temperature_2m_min && isNum(d.temperature_2m_min[i]) ? convTemp(d.temperature_2m_min[i]) : null;
+        const dPop = d.precipitation_probability_max && isNum(d.precipitation_probability_max[i]) ? d.precipitation_probability_max[i] : 0;
+        const leftPct = lo !== null ? ((lo - spanMin) / span) * 100 : 0;
+        const widthPct = (hi !== null && lo !== null) ? Math.max(10, ((hi - lo) / span) * 100) : 0;
+        return `
+          <div class="grid grid-cols-[88px_26px_74px_1fr_42px] items-center gap-2 py-2.5">
+            <span class="text-[12.5px] font-medium truncate">${escapeHtml(label)}</span>
+            <div class="flex justify-center">${wxSvg(d.weather_code ? d.weather_code[i] : 3, true, 22, 0, 0, dPop, 60)}</div>
+            <span class="text-[12px] font-semibold text-center tabular-nums">
+              ${hi !== null ? fmtSigned(hi) : '—'} <span class="muted">/</span> <span class="muted">${lo !== null ? fmtSigned(lo) : '—'}</span>
+            </span>
+            <div class="h-1.5 rounded-full bg-white/10 relative overflow-hidden">
+              <div class="h-full rounded-full absolute top-0" style="left:${leftPct.toFixed(1)}%;width:${widthPct.toFixed(1)}%;background:linear-gradient(90deg,#a78bfa,#38bdf8);"></div>
+            </div>
+            <span class="text-[11px] font-semibold text-sky-400 text-right">${Math.round(dPop)}%</span>
+          </div>
+        `;
+      }).join('') || '<div class="text-[12px] muted">Нет данных</div>';
+
+      renderCharts(curIdx);
+      renderAstro();
+      renderFavorites();
+      updateSkyFromWeather(code, isDay, precip, snowfall, pop, cloudCover, isOfflineCache, rain, locKey);
+    }
+
+    function renderCharts(startIdx) {
+      const h = wxData && wxData.hourly ? wxData.hourly : null;
+      const d = wxData && wxData.daily ? wxData.daily : null;
+      if (h && Array.isArray(h.time)) {
+        const n = Math.min(24, h.time.length - startIdx);
+        if (n >= 2) {
+          const W = 340, H = 135, L = 14, R = 14, T = 22, B = 24;
+          const temps = [], pops = [];
+          for (let i = 0; i < n; i++) {
+            temps.push(isNum(h.temperature_2m[startIdx + i]) ? convTemp(h.temperature_2m[startIdx + i]) : 0);
+            pops.push(h.precipitation_probability && isNum(h.precipitation_probability[startIdx + i]) ? h.precipitation_probability[startIdx + i] : 0);
+          }
+          const mn = Math.min(...temps) - 1, mx = Math.max(...temps) + 1;
+          const pts = temps.map((v, i) => ({
+            x: L + (W - L - R) * (i / (n - 1)),
+            y: T + (H - T - B) * (1 - (v - mn) / Math.max(1, mx - mn)),
+            v
+          }));
+          const pathD = pts.map((p, i) => (i ? 'L' : 'M') + p.x.toFixed(1) + ',' + p.y.toFixed(1)).join(' ');
+          const bars = pops.map((p, i) => {
+            const bh = (p / 100) * 18;
+            const bw = ((W - L - R) / n) * 0.55;
+            return `<rect x="${(pts[i].x - bw / 2).toFixed(1)}" y="${(H - B - bh).toFixed(1)}" width="${bw.toFixed(1)}" height="${bh.toFixed(1)}" rx="1" fill="#38bdf8" opacity="0.45"/>`;
+          }).join('');
+          const labels = pts.filter((_, i) => i % 4 === 0).map(p =>
+            `<text x="${p.x.toFixed(1)}" y="${(p.y - 7).toFixed(1)}" fill="currentColor" font-size="9.5" text-anchor="middle">${fmtSigned(p.v)}</text>`
+          ).join('');
+          document.getElementById('chart-hours').innerHTML = `<svg viewBox="0 0 ${W} ${H}" class="w-full h-auto">${bars}<path d="${pathD}" fill="none" stroke="#a78bfa" stroke-width="2.4" stroke-linecap="round"/>${labels}</svg>`;
+        }
+      }
+      if (d && Array.isArray(d.time)) {
+        const dayFmt = new Intl.DateTimeFormat('ru-RU', { weekday: 'short' });
+        document.getElementById('chart-days').innerHTML = d.time.map((iso, i) => {
+          const hi = isNum(d.temperature_2m_max[i]) ? fmtSigned(convTemp(d.temperature_2m_max[i])) : '—';
+          const lo = isNum(d.temperature_2m_min[i]) ? fmtSigned(convTemp(d.temperature_2m_min[i])) : '—';
+          return `<div class="flex items-center justify-between text-[12px] py-1.5 border-b border-white/[0.06] last:border-0"><span>${escapeHtml(dayFmt.format(new Date(iso + 'T12:00:00')))}</span><span class="font-semibold">${hi} / <span class="muted">${lo}</span></span></div>`;
+        }).join('');
+      }
+    }
+
+    function renderAstro() {
+      const d = wxData && wxData.daily ? wxData.daily : null;
+      const sr = d && d.sunrise && d.sunrise[0] ? formatClock(d.sunrise[0]) : '—';
+      const ss = d && d.sunset && d.sunset[0] ? formatClock(d.sunset[0]) : '—';
+      document.getElementById('astro-content').innerHTML = `
+        <div>Восход: <strong class="text-amber-300">${escapeHtml(sr)}</strong> · Закат: <strong class="text-violet-300">${escapeHtml(ss)}</strong></div>
+        <div>Координаты: ${loc.lat.toFixed(3)}, ${loc.lon.toFixed(3)}</div>
+      `;
+    }
+
+    function renderFavorites() {
+      const wrap = document.getElementById('favs-wrap');
+      const box = document.getElementById('favs-list');
+      if (!favs.length) { wrap.classList.add('hidden'); return; }
+      wrap.classList.remove('hidden');
+      box.innerHTML = favs.map((f, i) => `
+        <button type="button" data-action="fav-item" data-idx="${i}" class="wx-card w-full p-3 flex items-center justify-between text-left hover:border-violet-400/40 transition">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <span class="text-lg">${flagEmoji(f.code)}</span>
+            <div class="min-w-0">
+              <div class="text-[13.5px] font-bold truncate">${escapeHtml(f.district ? `${f.name} · ${f.district}` : f.name)}</div>
+              <div class="text-[11px] muted truncate">${escapeHtml(f.country || '')}</div>
+            </div>
+          </div>
+          <span class="text-[11px] text-amber-300">★</span>
+        </button>
+      `).join('');
+    }
+
+    function renderDistricts(query = '') {
+      const q = query.trim().toLowerCase();
+      const list = CURATED_DISTRICTS.filter(d =>
+        !q || d.name.toLowerCase().includes(q) || d.district.toLowerCase().includes(q) || d.country.toLowerCase().includes(q)
+      );
+      document.getElementById('districts-list').innerHTML = list.map((d, i) => `
+        <button type="button" data-action="district" data-idx="${i}" data-q="${escapeHtml(q)}" class="w-full px-3.5 py-2.5 flex items-center justify-between text-left hover:bg-white/5 transition">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <span class="text-lg">${flagEmoji(d.code)}</span>
+            <div class="min-w-0">
+              <div class="text-[13.5px] font-semibold truncate">${escapeHtml(d.district)} · ${escapeHtml(d.name)}</div>
+              <div class="text-[11px] muted truncate">${escapeHtml(d.country)}</div>
+            </div>
+          </div>
+          <span class="text-[11px] muted">›</span>
+        </button>
+      `).join('') || '<div class="p-3 text-[12px] muted">Район не найден</div>';
+    }
+
+    function renderCountries(query = '') {
+      const q = query.trim().toLowerCase();
+      const list = COUNTRIES.filter(c => !q || c.name.toLowerCase().includes(q) || c.cap.toLowerCase().includes(q));
+      document.getElementById('countries-title').textContent = `Страны мира · ${list.length}`;
+      document.getElementById('countries-list').innerHTML = list.map((c, i) => `
+        <button type="button" data-action="country" data-idx="${i}" data-q="${escapeHtml(q)}" class="w-full px-3.5 py-2.5 flex items-center justify-between text-left hover:bg-white/5 transition">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <span class="text-lg">${flagEmoji(c.code)}</span>
+            <div class="min-w-0">
+              <div class="text-[13.5px] font-semibold truncate">${escapeHtml(c.name)}</div>
+              <div class="text-[11px] muted truncate">Столица: ${escapeHtml(c.cap)}</div>
+            </div>
+          </div>
+          <span class="text-[11px] muted">›</span>
+        </button>
+      `).join('') || '<div class="p-4 text-[12px] muted">Страна не найдена</div>';
+    }
+
+    /* ---------- Загрузка погоды и геолокация ---------- */
+    async function fetchWeather(force = false) {
+      const seq = ++refreshSeq;
+      const key = coordKey(loc.lat, loc.lon);
+      const icon = document.getElementById('refresh-icon');
+      if (icon) icon.classList.add('spin');
+
+      if (activeSkyKey && activeSkyKey !== key) {
+        wxData = null;
+        aqData = null;
+        resetSkyTargets(false, key);
+      }
+
+      const cached = readJson(STORAGE_KEYS.cachePrefix + key, null);
+      if (cached && cached.wxData && !wxData) {
+        wxData = cached.wxData;
+        aqData = cached.aqData || null;
+        isOfflineCache = true;
+        lastUpdatedAt = cached.lastUpdatedAt || null;
+        renderAll();
+      }
+
+      const wxUrl =
+        `https://api.open-meteo.com/v1/forecast?latitude=${loc.lat}&longitude=${loc.lon}` +
+        `&current=temperature_2m,apparent_temperature,relative_humidity_2m,pressure_msl,wind_speed_10m,wind_direction_10m,weather_code,is_day,precipitation,rain,snowfall,cloud_cover` +
+        `&hourly=temperature_2m,precipitation_probability,precipitation,snowfall,cloud_cover,weather_code,visibility,uv_index` +
+        `&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset,uv_index_max` +
+        `&wind_speed_unit=ms&timezone=auto&forecast_days=7`;
+
+      const aqUrl =
+        `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${loc.lat}&longitude=${loc.lon}` +
+        `&current=european_aqi,pm2_5,pm10,nitrogen_dioxide,ozone&timezone=auto`;
+
+      const [wxRes, aqRes] = await Promise.allSettled([
+        fetchJsonSafe(wxUrl, 6000, 1),
+        fetchJsonSafe(aqUrl, 6000, 0)
+      ]);
+
+      if (seq !== refreshSeq) return;
+
+      if (wxRes.status === 'fulfilled' && wxRes.value && wxRes.value.current) {
+        wxData = wxRes.value;
+        aqData = aqRes.status === 'fulfilled' ? aqRes.value : (cached ? cached.aqData : null);
+        isOfflineCache = false;
+        lastUpdatedAt = new Date().toISOString();
+        writeJson(STORAGE_KEYS.cachePrefix + key, { wxData, aqData, lastUpdatedAt });
+        hideBanner();
+        renderAll();
+        if (force) showToast('Обновлено');
+      } else {
+        const fb = cached || readJson(STORAGE_KEYS.cachePrefix + key, null);
+        if (fb && fb.wxData) {
+          wxData = fb.wxData;
+          aqData = fb.aqData || null;
+          isOfflineCache = true;
+          lastUpdatedAt = fb.lastUpdatedAt || null;
+          setBanner('Показаны кэшированные данные. Сеть недоступна.');
+          renderAll();
+        } else {
+          setBanner('Не удалось загрузить прогноз. Нажмите «Повторить».');
+          resetSkyTargets(false, key);
+        }
+      }
+
+      if (icon) icon.classList.remove('spin');
+    }
+
+    function getGpsWithTimeout(timeoutMs = 5000) {
+      return new Promise((resolve, reject) => {
+        if (!navigator.geolocation) return reject(new Error('No GPS'));
+        const t = setTimeout(() => reject(new Error('GPS timeout')), timeoutMs);
+        navigator.geolocation.getCurrentPosition(
+          pos => { clearTimeout(t); resolve(pos); },
+          err => { clearTimeout(t); reject(err); },
+          { enableHighAccuracy: false, timeout: timeoutMs, maximumAge: 180000 }
+        );
+      });
+    }
+
+    async function reverseGeocodeSafe(lat, lon) {
+      try {
+        const j = await fetchJsonSafe(
+          `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lon}&localityLanguage=ru`,
+          5000, 0
+        );
+        const city = (j.city || j.locality || j.principalSubdivision || '').trim();
+        const admins = Array.isArray(j.localityInfo && j.localityInfo.administrative) ? j.localityInfo.administrative : [];
+        const adm = admins.find(a => a && a.name && a.order >= 7 && a.name !== city);
+        return {
+          name: city || 'Текущее место',
+          district: adm ? adm.name.trim() : '',
+          country: (j.countryName || '').trim(),
+          code: (j.countryCode || '').toUpperCase()
+        };
+      } catch (_) {
+        try {
+          const nom = await fetchJsonSafe(
+            `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lon}&format=jsonv2&accept-language=ru`,
+            5000, 0
+          );
+          const addr = nom.address || {};
+          const district = (addr.borough || addr.suburb || addr.city_district || addr.district || '').trim();
+          const city = (addr.city || addr.town || addr.village || addr.state || '').trim();
+          return {
+            name: city || 'Текущее место',
+            district,
+            country: (addr.country || '').trim(),
+            code: (addr.country_code || '').toUpperCase()
+          };
+        } catch (_) { return null; }
+      }
+    }
+
+    async function detectLocationBackground(notify = false) {
+      if (notify) showToast('Определяю местоположение…');
+      let coords = null, source = 'GPS';
+      try {
+        const pos = await getGpsWithTimeout(5000);
+        coords = { lat: pos.coords.latitude, lon: pos.coords.longitude };
+      } catch (_) {
+        try {
+          const ip = await fetchJsonSafe('https://get.geojs.io/v1/ip/geo.json', 5000, 0);
+          if (inRange(+ip.latitude, -90, 90) && inRange(+ip.longitude, -180, 180)) {
+            coords = { lat: +ip.latitude, lon: +ip.longitude, city: ip.city, country: ip.country, code: ip.country_code };
+            source = 'Примерно по IP';
+          }
+        } catch (_) {}
+      }
+      if (!coords) {
+        if (notify) setBanner('GPS/IP недоступен. Используются текущие координаты.');
+        return;
+      }
+      const geo = await reverseGeocodeSafe(coords.lat, coords.lon);
+      loc = {
+        name: (geo && geo.name) || coords.city || loc.name,
+        district: (geo && geo.district) || '',
+        country: (geo && geo.country) || coords.country || loc.country,
+        code: (geo && geo.code) || coords.code || loc.code,
+        lat: coords.lat,
+        lon: coords.lon,
+        source
+      };
+      writeJson(STORAGE_KEYS.loc, loc);
+      renderAll();
+      fetchWeather(false);
+    }
+
+    /* ---------- Глобальный поиск (Open-Meteo + Nominatim) ---------- */
+    async function runSearch(query) {
+      const q = query.trim();
+      const wrap = document.getElementById('search-results-wrap');
+      const box = document.getElementById('search-results');
+      const status = document.getElementById('search-status');
+      renderDistricts(q);
+      renderCountries(q);
+      document.getElementById('btn-clear-search').classList.toggle('hidden', !q);
+
+      if (q.length < 2) {
+        if (searchAbort) searchAbort.abort();
+        wrap.classList.add('hidden');
+        return;
+      }
+
+      if (searchAbort) searchAbort.abort();
+      searchAbort = new AbortController();
+      const sig = searchAbort.signal;
+
+      wrap.classList.remove('hidden');
+      status.textContent = 'Поиск…';
+      box.innerHTML = '<div class="wx-card p-3 text-[12px] muted">Ищу страны, города и районы…</div>';
+
+      const omUrl = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=8&language=ru&format=json`;
+      const nomUrl = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(q)}&format=jsonv2&addressdetails=1&limit=8&accept-language=ru`;
+
+      const [omRes, nomRes] = await Promise.allSettled([
+        fetchJsonSafe(omUrl, 6000, 0, sig),
+        fetchJsonSafe(nomUrl, 6000, 0, sig)
+      ]);
+      if (sig.aborted) return;
+
+      const merged = [];
+      const seen = new Set();
+      const pushItem = it => {
+        if (!inRange(it.lat, -90, 90) || !inRange(it.lon, -180, 180)) return;
+        const k = `${it.name.toLowerCase()}|${it.lat.toFixed(2)}|${it.lon.toFixed(2)}`;
+        if (seen.has(k)) return;
+        seen.add(k);
+        merged.push(it);
+      };
+
+      if (omRes.status === 'fulfilled' && Array.isArray(omRes.value && omRes.value.results)) {
+        for (const r of omRes.value.results) {
+          pushItem({
+            name: r.name,
+            district: r.admin2 && r.admin2 !== r.name ? r.admin2 : '',
+            region: [r.admin2, r.admin1, r.country].filter(Boolean).join(', '),
+            country: r.country || '',
+            code: r.country_code || '',
+            lat: r.latitude,
+            lon: r.longitude,
+            source: 'Город'
+          });
+        }
+      }
+
+      if (nomRes.status === 'fulfilled' && Array.isArray(nomRes.value)) {
+        for (const r of nomRes.value) {
+          const addr = r.address || {};
+          const district = (addr.borough || addr.suburb || addr.city_district || addr.district || addr.neighbourhood || '').trim();
+          const city = (addr.city || addr.town || addr.village || addr.municipality || addr.state || r.display_name.split(',')[0] || '').trim();
+          pushItem({
+            name: city,
+            district: district && district.toLowerCase() !== city.toLowerCase() ? district : '',
+            region: r.display_name || '',
+            country: addr.country || '',
+            code: (addr.country_code || '').toUpperCase(),
+            lat: +r.lat,
+            lon: +r.lon,
+            source: district ? 'Район' : 'Локация'
+          });
+        }
+      }
+
+      searchResults = merged.slice(0, 14);
+      status.textContent = String(searchResults.length);
+      box.innerHTML = searchResults.length
+        ? searchResults.map((r, i) => `
+            <button type="button" data-action="search-item" data-idx="${i}" class="wx-card w-full p-3 flex items-center justify-between text-left hover:border-violet-400/40 transition">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <span class="text-lg">${flagEmoji(r.code)}</span>
+                <div class="min-w-0">
+                  <div class="text-[13.5px] font-bold truncate">${escapeHtml(r.district ? `${r.name} · ${r.district}` : r.name)}</div>
+                  <div class="text-[11px] muted truncate">${escapeHtml(r.region)}</div>
+                </div>
+              </div>
+              <span class="text-[10.5px] text-violet-300 shrink-0 ml-2">${escapeHtml(r.source)}</span>
+            </button>
+          `).join('')
+        : '<div class="wx-card p-3 text-[12px] muted">Ничего не найдено</div>';
+    }
+
+    /* ---------- Навигация и настройки ---------- */
+    function switchTab(tab) {
+      ['home', 'forecast', 'cities', 'settings'].forEach(t => {
+        document.getElementById('tab-' + t).classList.toggle('hidden', t !== tab);
+      });
+      document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+      document.getElementById('scrollArea').scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function syncSettingsUI() {
+      document.body.dataset.theme = settings.theme === 'light' ? 'light' : 'dark';
+      const strictBtn = document.getElementById('btn-strict-precip');
+      if (strictBtn) {
+        const on = settings.strictPrecip !== false;
+        strictBtn.textContent = on ? 'ВКЛ' : 'ВЫКЛ';
+        strictBtn.className = on
+          ? 'px-3.5 py-1.5 rounded-full text-[12px] font-semibold transition bg-emerald-500/25 text-emerald-200 border border-emerald-400/40'
+          : 'px-3.5 py-1.5 rounded-full text-[12px] font-semibold transition bg-white/10 muted border border-white/10';
+      }
+      document.querySelectorAll('[data-action="set"]').forEach(btn => {
+        const active = settings[btn.dataset.k] === btn.dataset.v;
+        btn.className = `px-3 py-1 rounded-full text-[12px] font-semibold transition ${active ? 'bg-violet-500 text-white' : 'muted'}`;
+      });
+    }
+
+    function selectPlace(place) {
+      loc = Object.assign({}, place);
+      writeJson(STORAGE_KEYS.loc, loc);
+      wxData = null;
+      aqData = null;
+      resetSkyTargets(false, coordKey(loc.lat, loc.lon));
+      switchTab('home');
+      renderAll();
+      fetchWeather(true);
+    }
+
+    function bindDelegatedEvents() {
+      document.addEventListener('click', e => {
+        const btn = e.target.closest('[data-action]');
+        if (!btn) return;
+        const act = btn.dataset.action;
+        if (act === 'tab') return switchTab(btn.dataset.tab);
+        if (act === 'refresh') return fetchWeather(true);
+        if (act === 'gps' || act === 'retry-loc') return detectLocationBackground(true);
+        if (act === 'open-search') {
+          switchTab('cities');
+          setTimeout(() => { const inp = document.getElementById('city-search'); if (inp) inp.focus(); }, 60);
+          return;
+        }
+        if (act === 'clear-search') {
+          const inp = document.getElementById('city-search');
+          if (inp) inp.value = '';
+          runSearch('');
+          return;
+        }
+        if (act === 'run-search') {
+          const inp = document.getElementById('city-search');
+          return runSearch(inp ? inp.value : '');
+        }
+        if (act === 'fav') {
+          const idx = favs.findIndex(f => Math.abs(f.lat - loc.lat) < 0.02 && Math.abs(f.lon - loc.lon) < 0.02);
+          if (idx >= 0) { favs.splice(idx, 1); showToast('Удалено из избранного'); }
+          else { favs.unshift({ name: loc.name, district: loc.district, country: loc.country, code: loc.code, lat: loc.lat, lon: loc.lon }); favs = favs.slice(0, 12); showToast('Добавлено в избранное'); }
+          writeJson(STORAGE_KEYS.favs, favs);
+          syncFavoriteIcon();
+          renderFavorites();
+          return;
+        }
+        if (act === 'fav-item') {
+          const f = favs[+btn.dataset.idx];
+          if (f) selectPlace(Object.assign({}, f, { source: 'Избранное' }));
+          return;
+        }
+        if (act === 'district') {
+          const q = (btn.dataset.q || '').toLowerCase();
+          const list = CURATED_DISTRICTS.filter(d => !q || d.name.toLowerCase().includes(q) || d.district.toLowerCase().includes(q) || d.country.toLowerCase().includes(q));
+          const d = list[+btn.dataset.idx];
+          if (d) selectPlace(Object.assign({}, d, { source: 'Район' }));
+          return;
+        }
+        if (act === 'country') {
+          const q = (btn.dataset.q || '').toLowerCase();
+          const list = COUNTRIES.filter(c => !q || c.name.toLowerCase().includes(q) || c.cap.toLowerCase().includes(q));
+          const c = list[+btn.dataset.idx];
+          if (c) selectPlace({ name: c.cap, district: '', country: c.name, code: c.code, lat: c.lat, lon: c.lon, source: 'Столица' });
+          return;
+        }
+        if (act === 'search-item') {
+          const r = searchResults[+btn.dataset.idx];
+          if (r) selectPlace(r);
+          return;
+        }
+        if (act === 'toggle-strict') {
+          settings.strictPrecip = settings.strictPrecip === false ? true : false;
+          writeJson(STORAGE_KEYS.settings, settings);
+          syncSettingsUI();
+          renderAll();
+          showToast(settings.strictPrecip ? 'Строгий фильтр ВКЛ' : 'Строгий фильтр ВЫКЛ');
+          return;
+        }
+        if (act === 'set') {
+          settings[btn.dataset.k] = btn.dataset.v;
+          writeJson(STORAGE_KEYS.settings, settings);
+          syncSettingsUI();
+          renderAll();
+          return;
+        }
+        if (act === 'reset-cache') {
+          try { Object.keys(localStorage).filter(k => k.startsWith('vojtwx.')).forEach(k => localStorage.removeItem(k)); } catch (_) {}
+          settings = Object.assign({}, DEFAULT_SETTINGS);
+          favs = [];
+          loc = Object.assign({}, DEFAULT_LOC);
+          wxData = null;
+          aqData = null;
+          resetSkyTargets(false, coordKey(loc.lat, loc.lon));
+          syncSettingsUI();
+          renderDistricts('');
+          renderCountries('');
+          renderFavorites();
+          renderAll();
+          showToast('Кэш сброшен');
+          fetchWeather(true);
+        }
+      });
+
+      const searchInp = document.getElementById('city-search');
+      if (searchInp) {
+        searchInp.addEventListener('input', e => {
+          clearTimeout(searchTimer);
+          const v = e.target.value;
+          searchTimer = setTimeout(() => runSearch(v), 300);
+        });
+        searchInp.addEventListener('keydown', e => {
+          if (e.key === 'Enter') { e.preventDefault(); clearTimeout(searchTimer); runSearch(e.target.value); }
+        });
+      }
+
+      window.addEventListener('resize', resizeCanvas);
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) {
+          if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+        } else {
+          startSkyLoop();
+        }
+      });
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      bindDelegatedEvents();
+      resizeCanvas();
+      resetSkyTargets(false, coordKey(loc.lat, loc.lon));
+      syncSettingsUI();
+      renderDistricts('');
+      renderCountries('');
+      renderFavorites();
+      renderAll();
+      startSkyLoop();
+
+      fetchWeather(false);
+      setTimeout(() => detectLocationBackground(false), 120);
+    });
+  })();
+  </script>
+</body>
+</html>
+```
